@@ -1,0 +1,81 @@
+name: NFXPLOIT APK Builder
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Generate signing key
+        run: |
+          keytool -genkeypair \
+            -keystore nfxploit.keystore \
+            -alias nfxploit \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass "${{ secrets.KEYSTORE_PASS }}" \
+            -keypass "${{ secrets.KEYSTORE_PASS }}" \
+            -dname "CN=NAFZZXDEV"
+
+      - name: Sign APK
+        run: |
+          $ANDROID_HOME/build-tools/35.0.0/apksigner sign \
+            --ks nfxploit.keystore \
+            --ks-key-alias nfxploit \
+            --ks-pass env:KEYSTORE_PASS \
+            --key-pass env:KEYSTORE_PASS \
+            --out NFXPLOIT.apk \
+            app/build/outputs/apk/debug/app-debug.apk
+        env:
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+
+      - name: Upload APK to GoFile
+        run: |
+          RESPONSE=$(curl -sS \
+            -F "file=@NFXPLOIT.apk" \
+            https://upload.gofile.io/uploadfile)
+
+          echo "$RESPONSE" | tee gofile.json
+
+          LINK=$(echo "$RESPONSE" | jq -r '.data.downloadPage // empty')
+
+          if [ -z "$LINK" ]; then
+            echo "GoFile upload failed"
+            exit 1
+          fi
+
+          echo "DOWNLOAD LINK: $LINK" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NFXPLOIT
+          path: NFXPLOIT.apk
