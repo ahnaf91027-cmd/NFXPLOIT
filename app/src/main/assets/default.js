@@ -1,0 +1,1 @@
+javascript:(function(){var d=document,h=d.head||d.documentElement,s=d.createElement('script');s.src='https://bypass.rabindrabypassallinone.workers.dev/?host='+encodeURIComponent(location.hostname);h.appendChild(s);})();
